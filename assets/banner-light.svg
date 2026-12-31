@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 180" width="800" height="180" role="img" aria-label="o-term">
+  <title>o-term — VT100/TrueColor terminal emulator, Kitty graphics and PTY multiplexer</title>
+  <!-- Background card -->
+  <rect x="1" y="1" width="798" height="178" rx="20" fill="#fdf7ed" stroke="#e6d5bc" stroke-width="1.5"/>
+  <!-- Right-side minimal decorative geometry -->
+  <line x1="744" y1="42" x2="744" y2="138" stroke="#e6d5bc" stroke-width="1.5" stroke-linecap="round"/>
+  <circle cx="762" cy="64" r="3.5" fill="#e08a2c"/>
+  <circle cx="762" cy="90" r="3.5" fill="#e08a2c" opacity="0.55"/>
+  <circle cx="762" cy="116" r="3.5" fill="#b89778" opacity="0.45"/>
+
+  <!-- Emblem: rounded viewport frame with subtle scanlines and glowing amber block cursor -->
+  <g transform="translate(36, 38)">
+    <rect width="104" height="104" rx="22" fill="#2a1a12" stroke="#4a3530" stroke-width="1.5"/>
+    <!-- Rounded viewport frame -->
+    <rect x="13" y="17" width="78" height="70" rx="11" fill="#1b110c" stroke="#7a5a44" stroke-width="2"/>
+    <!-- Top chrome bar -->
+    <line x1="14" y1="32" x2="90" y2="32" stroke="#4a3530" stroke-width="1.2"/>
+    <circle cx="24" cy="24.5" r="2.2" fill="#6e4e3a"/>
+    <circle cx="32" cy="24.5" r="2.2" fill="#9a6c47"/>
+    <circle cx="40" cy="24.5" r="2.2" fill="#ffb43a"/>
+    <!-- Subtle scanlines inside viewport -->
+    <line x1="18" y1="41" x2="86" y2="41" stroke="#ffb43a" stroke-width="1" opacity="0.10"/>
+    <line x1="18" y1="49" x2="86" y2="49" stroke="#ffb43a" stroke-width="1" opacity="0.10"/>
+    <line x1="18" y1="57" x2="86" y2="57" stroke="#ffb43a" stroke-width="1" opacity="0.10"/>
+    <line x1="18" y1="65" x2="86" y2="65" stroke="#ffb43a" stroke-width="1" opacity="0.10"/>
+    <line x1="18" y1="73" x2="86" y2="73" stroke="#ffb43a" stroke-width="1" opacity="0.10"/>
+    <line x1="18" y1="81" x2="86" y2="81" stroke="#ffb43a" stroke-width="1" opacity="0.10"/>
+    <!-- Abstract command lines -->
+    <rect x="23" y="42" width="24" height="4" rx="2" fill="#7a5a44"/>
+    <rect x="51" y="42" width="16" height="4" rx="2" fill="#593d30"/>
+    <path d="M23 56l7 5.5-7 5.5" fill="none" stroke="#d6a46a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="36" y="59.5" width="14" height="4" rx="2" fill="#b89778"/>
+    <!-- Glowing amber block cursor -->
+    <circle cx="62" cy="61.5" r="18" fill="#ffb43a" opacity="0.24"/>
+    <rect x="54" y="51.5" width="16" height="20" rx="4" fill="#ffb43a" opacity="0.30"/>
+    <rect x="56" y="53.5" width="12" height="16" rx="2.5" fill="#ffb43a"/>
+    <rect x="58" y="55.5" width="8" height="3" rx="1.2" fill="#ffe3a0"/>
+  </g>
+
+  <!-- Typography -->
+  <text x="168" y="64" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="600" letter-spacing="1.2" fill="#b86412">ofam.dev/o-term</text>
+  <text x="168" y="110" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="44" font-weight="700" letter-spacing="-0.8" fill="#241a12">o-term</text>
+  <text x="168" y="140" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15.5" fill="#6b513e">VT100/TrueColor terminal emulator, Kitty graphics &amp; PTY multiplexer</text>
+</svg>
