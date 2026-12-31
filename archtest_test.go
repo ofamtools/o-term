@@ -11,6 +11,7 @@ func TestEncapsulation(t *testing.T) {
 		"vt/terminal.go":     {"Terminal"},
 		"kittyimage/slot.go": {"Slot"},
 		"mux/mux.go":         {"Multiplexer", "paneSession"},
+		"mux/dirty.go":       {"dirtyCoalescer"},
 		"mux/input_box.go":   {"inputBox"},
 		"mux/keyboard.go":    {"paneKeys"},
 		"mux/gone.go":        {"leaving"},

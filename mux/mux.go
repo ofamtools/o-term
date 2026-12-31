@@ -133,7 +133,7 @@ type Multiplexer struct {
 	order         []string
 	claimed       map[string]bool // every pane ID handed out or given, never reused
 	idSource      PaneIDSource
-	onDirty       func(paneID string)
+	dirty         *dirtyCoalescer
 	onStateChange StateChangeFunc
 	spawnEnv      func(opts SpawnOptions, env []string) []string
 	paneEnv       func(env []string) []string
@@ -152,7 +152,7 @@ func New(onDirty func(paneID string)) *Multiplexer {
 		panes:    make(map[string]*paneSession),
 		claimed:  make(map[string]bool),
 		idSource: randomPaneID,
-		onDirty:  onDirty,
+		dirty:    newDirtyCoalescer(onDirty, DefaultDirtyCoalesce),
 		stopCh:   make(chan struct{}),
 	}
 	go m.monitorLoop(m.stopCh)
@@ -161,9 +161,19 @@ func New(onDirty func(paneID string)) *Multiplexer {
 
 // SetDirtyCallback updates the dirty notification handler.
 func (m *Multiplexer) SetDirtyCallback(fn func(paneID string)) {
-	m.mu.Lock()
-	m.onDirty = fn
-	m.mu.Unlock()
+	m.dirty.setCallback(fn)
+}
+
+// SetDirtyCoalesce configures the per-pane trailing-edge coalescing window for
+// bursty PTY dirty notifications. A duration <= 0 disables coalescing so every
+// dirty event fires immediately.
+func (m *Multiplexer) SetDirtyCoalesce(d time.Duration) {
+	m.dirty.setInterval(d)
+}
+
+// DirtyCoalesce returns the active per-pane dirty coalescing interval.
+func (m *Multiplexer) DirtyCoalesce() time.Duration {
+	return m.dirty.getInterval()
 }
 
 // SetStateChangeCallback registers a handler invoked off-thread when a pane transitions
@@ -268,7 +278,7 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 		}
 	}
 
-	m.fireDirty(opts.ID)
+	m.fireDirtyImmediate(opts.ID)
 	info := sess.info()
 	info.Prompt = opts.InitialPrompt
 	return info, nil
@@ -498,7 +508,7 @@ func (m *Multiplexer) Stop(paneID string) error {
 		return err
 	}
 	sess.terminate()
-	m.fireDirty(paneID)
+	m.fireDirtyImmediate(paneID)
 	return nil
 }
 
@@ -522,7 +532,7 @@ func (m *Multiplexer) Close(paneID string) error {
 	m.mu.Unlock()
 
 	sess.terminate()
-	m.fireDirty(paneID)
+	m.fireDirtyAndForget(paneID)
 	return nil
 }
 
@@ -571,8 +581,8 @@ func (m *Multiplexer) StopMonitorOnly() {
 	})
 	m.mu.Lock()
 	m.onStateChange = nil
-	m.onDirty = nil
 	m.mu.Unlock()
+	m.dirty.clear()
 }
 
 // StopAll cleanly shuts down every active PTY pane and the background state monitor.
@@ -582,9 +592,9 @@ func (m *Multiplexer) StopAll() {
 	})
 	m.mu.Lock()
 	m.onStateChange = nil
-	m.onDirty = nil
 	ids := append([]string(nil), m.order...)
 	m.mu.Unlock()
+	m.dirty.clear()
 	for _, id := range ids {
 		_ = m.Stop(id)
 	}
@@ -766,7 +776,7 @@ func (s *paneSession) detachLocked() *os.File {
 }
 
 func (m *Multiplexer) onSessionExit(sess *paneSession) {
-	m.fireDirty(sess.paneID())
+	m.fireDirtyAndForget(sess.paneID())
 	m.notifyStateChange(sess)
 }
 
@@ -793,7 +803,7 @@ func (m *Multiplexer) monitorLoop(stop <-chan struct{}) {
 				if notify {
 					cb(info, text)
 					if changed {
-						m.fireDirty(sess.paneID())
+						m.fireDirtyImmediate(sess.paneID())
 					}
 				}
 			}
@@ -812,10 +822,13 @@ func (m *Multiplexer) notifyStateChange(sess *paneSession) {
 }
 
 func (m *Multiplexer) fireDirty(paneID string) {
-	m.mu.RLock()
-	fn := m.onDirty
-	m.mu.RUnlock()
-	if fn != nil {
-		fn(paneID)
-	}
+	m.dirty.trigger(paneID)
+}
+
+func (m *Multiplexer) fireDirtyImmediate(paneID string) {
+	m.dirty.flush(paneID)
+}
+
+func (m *Multiplexer) fireDirtyAndForget(paneID string) {
+	m.dirty.flushAndForget(paneID)
 }

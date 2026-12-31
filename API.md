@@ -59,6 +59,7 @@ type Surface interface {
 
 ### Constants
 ```go
+const DefaultDirtyCoalesce = 16 * time.Millisecond
 const ModelArgsProp = "modelArgs"
 ```
 
@@ -231,10 +232,11 @@ type Multiplexer struct {
 - `func (m *Multiplexer) BoxEmpty(paneID string) bool` — BoxEmpty reports whether a pane's input box has no unsent text for sure.
 - `func (m *Multiplexer) ClearAndDeliver(paneID, text string, submit bool) (bool, error)` — ClearAndDeliver atomically clears any unsent text currently in paneID's input box and optionally types and submits text.
 - `func (m *Multiplexer) ClearDraft(paneID, want string) bool` — ClearDraft erases a draft and reports whether the screen shows an empty box then. Whoever calls it has saved the draft before.
-- `func (m *Multiplexer) Close(paneID string) error` — Close kills the pane's process tree (process group and all descendant processes/groups), closes its PTY, and removes it from the multiplexer so it disappears immediately from all live views.
+- `func (m *Multiplexer) Close(paneID string) error` — Close kills the pane's process tree (process group and all descendant processes/groups), closes its PTY, and removes it from the multiplexer so it disappears immediately from al...
 - `func (m *Multiplexer) Deliver(paneID, text string, submit, force bool) (bool, error)` — Deliver types a whole message into a pane, unless its input box may hold unsent text: then it returns false.
 - `func (m *Multiplexer) DeliverAtWork(paneID, text string) (bool, error)` — DeliverAtWork types a whole message into the box of an agent that works, and sends it.
 - `func (m *Multiplexer) Detach() error` — Detach is a no-op for an in-process Multiplexer (used by remote daemon clients).
+- `func (m *Multiplexer) DirtyCoalesce() time.Duration` — DirtyCoalesce returns the active per-pane dirty coalescing interval.
 - `func (m *Multiplexer) Draft(paneID string) (string, bool)` — Draft returns the unsent text of an agent's input box, if it is known exactly: the keys and the screen must tell the same.
 - `func (m *Multiplexer) ExportForUpgrade() ([]HandoffPane, []*os.File, error)` — ExportForUpgrade snapshots all panes in creation order and duplicates every live PTY master FD so the replacement daemon binary launched via syscall.Exec can adopt them without ...
 - `func (m *Multiplexer) Get(paneID string) (PaneInfo, bool)` — Get returns immutable PaneInfo for one pane.
@@ -254,6 +256,7 @@ type Multiplexer struct {
 - `func (m *Multiplexer) SetAgentStatus(paneID, status string)` — SetAgentStatus records a lifecycle status reported by the pane's agent hook ("running", "idle", "needs_input"; "done"/"failed" map to "idle", "working" to "running").
 - `func (m *Multiplexer) SetBeforeStart(fn BeforeStart)` — SetBeforeStart registers a callback invoked right before each new pane starts.
 - `func (m *Multiplexer) SetDirtyCallback(fn func(paneID string))` — SetDirtyCallback updates the dirty notification handler.
+- `func (m *Multiplexer) SetDirtyCoalesce(d time.Duration)` — SetDirtyCoalesce configures the per-pane trailing-edge coalescing window for bursty PTY dirty notifications.
 - `func (m *Multiplexer) SetKeyDecoder(fn KeyDecoder)` — SetKeyDecoder replaces the default key decoder used by WriteKeys. Passing nil restores the built-in DecodeKeys decoder.
 - `func (m *Multiplexer) SetPaneEnv(fn func(env []string) []string)` — SetPaneEnv registers a function that adds variables to the environment of each new pane. It gets the environment the pane would have without it.
 - `func (m *Multiplexer) SetPaneIDSource(src PaneIDSource)` — SetPaneIDSource replaces the default source, which knows only this multiplexer's panes. A multiplexer whose panes are stored needs the store's.
