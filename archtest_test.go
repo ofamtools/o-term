@@ -10,6 +10,13 @@ func TestEncapsulation(t *testing.T) {
 	registry := map[string][]string{
 		"vt/terminal.go":     {"Terminal"},
 		"kittyimage/slot.go": {"Slot"},
+		"mux/mux.go":         {"Multiplexer", "paneSession"},
+		"mux/input_box.go":   {"inputBox"},
+		"mux/keyboard.go":    {"paneKeys"},
+		"mux/gone.go":        {"leaving"},
+		"mux/deliver.go":     {"attendance"},
+		"mux/reading.go":     {"reading"},
+		"mux/question.go":    {"questionSeen"},
 	}
 	v1, err := archtest.CheckStatefulStructs(".", registry)
 	if err != nil {

@@ -55,6 +55,359 @@ type Surface interface {
 ```
 
 
+## `ofam.dev/o-term/mux` (`package mux`)
+
+### Constants
+```go
+const ModelArgsProp = "modelArgs"
+```
+
+### Variables
+```go
+var ErrPlainKeysOnly = errors.New("the daemon only takes plain keys")
+```
+
+### Functions
+- `func CheckCwd(dir string) error` — CheckCwd reports a resolved folder that a process cannot start in. Without it exec blames the binary ("fork/exec /bin/sh: no such file or directory").
+- `func ClearCloseOnExec(fd uintptr) error` — ClearCloseOnExec clears FD_CLOEXEC on fd so it remains open across syscall.Exec.
+- `func IsShellHarness(harness string) bool` — IsShellHarness reports whether harness names an interactive shell rather than an AI agent.
+- `func ModelArguments(text, model string) ([]string, error)` — ModelArguments expands a model template such as "--model {model}" for model. Returns nil when model is empty or leaves selection to the program ("default", "auto", "none").
+- `func ResolveCwd(dir string) string` — ResolveCwd turns a stored or typed folder into the path handed to a process: surrounding whitespace is trimmed and a leading `~` or `~/` becomes the user's home directory.
+- `func SendKeys(b Backend, paneID string, raw []byte) error` — SendKeys types raw, which are keys as the host terminal sent them, into a pane. Without a KeyWriter the program gets the plain old bytes.
+- `func SendPlainKeys(b Backend, paneID string, raw []byte) error` — SendPlainKeys types raw as the plain old bytes, whatever the program asked for.
+- `func WithoutModel(args []string) []string` — WithoutModel strips existing model flags (--model, -m, -c model=...) from args so a requested model can replace them cleanly.
+
+### Types
+#### `type Backend`
+Backend abstracts the live PTY multiplexer so TUI, CLI, MCP, and pipeline callers work identically against either an in-process *Multiplexer or a detached daemon client that sur...
+```go
+type Backend interface {
+	SetDirtyCallback(fn func(paneID string))
+	SetStateChangeCallback(fn StateChangeFunc)
+	Spawn(opts SpawnOptions) (PaneInfo, error)
+	Write(paneID string, data []byte) error
+	SendLine(paneID, text string, submit bool) error
+	Resize(paneID string, cols, rows int) error
+	Stop(paneID string) error
+	Close(paneID string) error
+	StopAll()
+	Detach() error
+	IsRemote() bool
+	List() []PaneInfo
+	Get(paneID string) (PaneInfo, bool)
+	SnapshotCells(paneID string, dst []vt.Cell) (vt.Snapshot, error)
+	SnapshotText(paneID string) (string, error)
+	RecentLines(paneID string, n int) ([]string, error)
+}
+```
+
+#### `type BeforeStart`
+BeforeStart hears of a program right before it starts in a folder, with the environment that it gets. The start waits for it, and nothing that it does can stop the start.
+```go
+type BeforeStart func(start ProgramStart, cwd string, env []string)
+```
+
+#### `type BoxState`
+BoxState says what the input box of a pane's program holds, as far as the keys tell.
+```go
+type BoxState string
+```
+
+#### `type DecodedKey`
+DecodedKey is one key event decoded from raw terminal bytes, ready to be encoded for a pane's active KeyProtocol or for legacy terminal input.
+```go
+type DecodedKey struct {
+	Legacy	[]byte
+	RawFor	func(KeyProtocol) []byte
+	NewLine	bool
+}
+```
+- `func DecodeKeys(buf []byte) []DecodedKey` — DecodeKeys parses raw terminal input bytes into DecodedKeys capable of translating between legacy VT sequences, Kitty CSI-u, and xterm modifyOtherKeys.
+
+#### `type HandoffPane`
+HandoffPane describes one multiplexed PTY pane passed across a zero-loss in-place daemon exec upgrade.
+```go
+type HandoffPane struct {
+	ID		string		`json:"id"`
+	Title		string		`json:"title"`
+	Harness		string		`json:"harness"`
+	Model		string		`json:"model"`
+	Command		string		`json:"command"`
+	Cwd		string		`json:"cwd"`
+	TaskID		string		`json:"taskId"`
+	LaneID		string		`json:"laneId,omitempty"`
+	ProjectID	string		`json:"projectId,omitempty"`
+	FD		int		`json:"fd"`
+	PID		int		`json:"pid"`
+	Alive		bool		`json:"alive"`
+	Leaving		bool		`json:"leaving,omitempty"`
+	ExitCode	int		`json:"exitCode"`
+	Cols		int		`json:"cols"`
+	Rows		int		`json:"rows"`
+	StartedAt	time.Time	`json:"startedAt"`
+	LastOutput	time.Time	`json:"lastOutput"`
+	WorkOutput	time.Time	`json:"workOutput,omitempty"`
+	NeedsInput	bool		`json:"needsInput,omitempty"`
+	LastStatus	string		`json:"lastStatus,omitempty"`
+	LastTermStatus	string		`json:"lastTermStatus,omitempty"`
+	LastScanEp	uint64		`json:"lastScanEp,omitempty"`
+	AgentHooked	bool		`json:"agentHooked,omitempty"`
+	ReportsPrompts	bool		`json:"reportsPrompts,omitempty"`
+	AgentStatus	string		`json:"agentStatus,omitempty"`
+	AgentStatusAt	time.Time	`json:"agentStatusAt,omitempty"`
+	InTurn		bool		`json:"inTurn,omitempty"`
+	TurnOver	bool		`json:"turnOver,omitempty"`
+	EverSubmitted	bool		`json:"everSubmitted,omitempty"`
+	SubmittedAt	time.Time	`json:"submittedAt,omitempty"`
+	HasOverrideCmd	bool		`json:"hasOverrideCmd,omitempty"`
+	HasInitialTask	bool		`json:"hasInitialTask,omitempty"`
+	Box		BoxState	`json:"box,omitempty"`
+	Unsent		string		`json:"unsent,omitempty"`
+	Exact		bool		`json:"exact,omitempty"`
+	Typed		bool		`json:"typed,omitempty"`
+	Told		string		`json:"told,omitempty"`
+	KeysFor		int		`json:"keysFor,omitempty"`
+	TermState	vt.State	`json:"termState"`
+}
+```
+
+#### `type HarnessSpec`
+HarnessSpec describes how to launch one of the supported CLI AI agents or shell.
+```go
+type HarnessSpec struct {
+	ID		string	`json:"id"`
+	Title		string	`json:"title"`
+	Binary		string	`json:"binary"`
+	Model		string	`json:"model"`
+	Effort		string	`json:"effort"`
+	InteractiveArgs	string	`json:"interactiveArgs"`
+	BatchArgs	string	`json:"batchArgs"`
+	TakesModel	string	`json:"modelArgs,omitempty"`
+	Installed	bool	`json:"installed"`
+}
+```
+- `func BuiltinHarness(id string) HarnessSpec` — BuiltinHarness returns the default HarnessSpec for claude, codex, antigravity, omp, or shell, loaded from the embedded JSON harness catalog.
+- `func HarnessFromProps(id string, prop func(string) string) HarnessSpec` — HarnessFromProps builds a HarnessSpec from a harness ID and a string property lookup function (such as a store record's StringProp method).
+- `func SupportedHarnesses() []HarnessSpec` — SupportedHarnesses returns the runnable CLI AI agents plus interactive shell.
+- `func (h HarnessSpec) BuildCommand(overrideCmd string, initialPrompt string) (string, []string)` — BuildCommand constructs the argv slice for launching a harness interactively in a PTY.
+- `func (h HarnessSpec) ModelArgs(model string) ([]string, error)` — ModelArgs returns the arguments that start this program with model. Empty/default/auto/none leaves the choice to the program.
+
+#### `type KeyDecoder`
+KeyDecoder splits raw terminal input bytes into individual DecodedKeys.
+```go
+type KeyDecoder func(raw []byte) []DecodedKey
+```
+
+#### `type KeyProtocol`
+KeyProtocol is the form in which a program asked for its keys: flags of the Kitty keyboard protocol, or a level of xterm's modifyOtherKeys.
+```go
+type KeyProtocol struct {
+	Kitty	int
+	Modify	int
+}
+```
+
+#### `type KeyWriter`
+KeyWriter is a multiplexer that sends keys in the form that the program in the pane asked for.
+```go
+type KeyWriter interface {
+	WriteKeys(paneID string, raw []byte) error
+}
+```
+
+#### `type Multiplexer`
+Multiplexer manages multiple concurrent PTY agent/shell sessions with zero-lag background I/O readers, coalesced dirty notifications, and active agent state tracking.
+```go
+type Multiplexer struct {
+	// contains filtered or unexported fields
+}
+```
+- `func New(onDirty func(paneID string)) *Multiplexer` — New creates a new Multiplexer. onDirty is called (non-blocking) whenever a pane produces output or changes lifecycle state.
+- `func (m *Multiplexer) AdoptFromUpgrade(items []HandoffPane) error` — AdoptFromUpgrade reattaches inherited PTY master FDs and lossless VT screen state exported by ExportForUpgrade before syscall.Exec.
+- `func (m *Multiplexer) Asking(paneID string) bool` — Asking reports whether a pane's program waits for an answer of the user.
+- `func (m *Multiplexer) Attend(paneID string) error` — Attend notes that the user is in a pane, or with no pane, only in the app. It has to be repeated.
+- `func (m *Multiplexer) Attended(paneID string) bool` — Attended reports whether the user is in a pane.
+- `func (m *Multiplexer) AwayFor() time.Duration` — AwayFor is how long the user has not been in the app.
+- `func (m *Multiplexer) BoxEmpty(paneID string) bool` — BoxEmpty reports whether a pane's input box has no unsent text for sure.
+- `func (m *Multiplexer) ClearAndDeliver(paneID, text string, submit bool) (bool, error)` — ClearAndDeliver atomically clears any unsent text currently in paneID's input box and optionally types and submits text.
+- `func (m *Multiplexer) ClearDraft(paneID, want string) bool` — ClearDraft erases a draft and reports whether the screen shows an empty box then. Whoever calls it has saved the draft before.
+- `func (m *Multiplexer) Close(paneID string) error` — Close kills the pane's process group, closes its PTY, and removes it from the multiplexer so it disappears immediately from all live views.
+- `func (m *Multiplexer) Deliver(paneID, text string, submit, force bool) (bool, error)` — Deliver types a whole message into a pane, unless its input box may hold unsent text: then it returns false.
+- `func (m *Multiplexer) DeliverAtWork(paneID, text string) (bool, error)` — DeliverAtWork types a whole message into the box of an agent that works, and sends it.
+- `func (m *Multiplexer) Detach() error` — Detach is a no-op for an in-process Multiplexer (used by remote daemon clients).
+- `func (m *Multiplexer) Draft(paneID string) (string, bool)` — Draft returns the unsent text of an agent's input box, if it is known exactly: the keys and the screen must tell the same.
+- `func (m *Multiplexer) ExportForUpgrade() ([]HandoffPane, []*os.File, error)` — ExportForUpgrade snapshots all panes in creation order and duplicates every live PTY master FD so the replacement daemon binary launched via syscall.Exec can adopt them without ...
+- `func (m *Multiplexer) Get(paneID string) (PaneInfo, bool)` — Get returns immutable PaneInfo for one pane.
+- `func (m *Multiplexer) Gone(paneID string) bool` — Gone reports whether no program of a pane is left. What one of them started in a process group of its own is not looked at: Offspring has that.
+- `func (m *Multiplexer) HoldOutput(limit time.Duration) (late int)` — HoldOutput stops the reading of all panes until Resume.
+- `func (m *Multiplexer) IsRemote() bool` — IsRemote reports false for an in-process Multiplexer.
+- `func (m *Multiplexer) List() []PaneInfo` — List returns immutable PaneInfo snapshots for all managed panes in creation order.
+- `func (m *Multiplexer) Offspring(paneID string) []Program` — Offspring are the programs that the program of a pane started, and those that they started.
+- `func (m *Multiplexer) PromptTaken(paneID string)` — PromptTaken notes that the pane's tool took in a prompt, which emptied its box.
+- `func (m *Multiplexer) PutDraft(paneID, text string) bool` — PutDraft types a draft into an empty box again, without enter.
+- `func (m *Multiplexer) Ready(paneID string) bool` — Ready reports whether a pane's agent has finished its turn and asks nothing.
+- `func (m *Multiplexer) RecentLines(paneID string, n int) ([]string, error)` — RecentLines returns the last n non-empty lines for compact Feed/Focus cards.
+- `func (m *Multiplexer) Resize(paneID string, cols, rows int) error` — Resize updates both the VT100 grid and the kernel PTY window size (TIOCSWINSZ).
+- `func (m *Multiplexer) Resume()` — Resume goes on after StopMonitorOnly and HoldOutput, because the exec failed.
+- `func (m *Multiplexer) SendLine(paneID, text string, submit bool) error` — SendLine writes text to a pane and optionally presses Enter (\r) after a brief settle pause so interactive agent TUIs (claude, codex, agy, omp) submit cleanly instead of treatin...
+- `func (m *Multiplexer) SessionEnded(paneID string)` — SessionEnded notes that the pane's tool is gone. In a shell another command can follow it, and what the tool said last does not hold for that one.
+- `func (m *Multiplexer) SetAgentStatus(paneID, status string)` — SetAgentStatus records a lifecycle status reported by the pane's agent hook ("running", "idle", "needs_input"; "done"/"failed" map to "idle", "working" to "running").
+- `func (m *Multiplexer) SetBeforeStart(fn BeforeStart)` — SetBeforeStart registers a callback invoked right before each new pane starts.
+- `func (m *Multiplexer) SetDirtyCallback(fn func(paneID string))` — SetDirtyCallback updates the dirty notification handler.
+- `func (m *Multiplexer) SetKeyDecoder(fn KeyDecoder)` — SetKeyDecoder replaces the default key decoder used by WriteKeys. Passing nil restores the built-in DecodeKeys decoder.
+- `func (m *Multiplexer) SetPaneEnv(fn func(env []string) []string)` — SetPaneEnv registers a function that adds variables to the environment of each new pane. It gets the environment the pane would have without it.
+- `func (m *Multiplexer) SetPaneIDSource(src PaneIDSource)` — SetPaneIDSource replaces the default source, which knows only this multiplexer's panes. A multiplexer whose panes are stored needs the store's.
+- `func (m *Multiplexer) SetSpawnEnv(fn func(opts SpawnOptions, env []string) []string)` — SetSpawnEnv registers a function that adds pane-scoped environment variables (such as host pane/task/lane/project IDs) before SpawnOptions.Env and SetPaneEnv.
+- `func (m *Multiplexer) SetStartRules(rules StartRules)` — SetStartRules puts the rules in front of every new pane.
+- `func (m *Multiplexer) SetStateChangeCallback(fn StateChangeFunc)` — SetStateChangeCallback registers a handler invoked off-thread when a pane transitions state (running -> idle / needs_input / exited) or emits new scannable output.
+- `func (m *Multiplexer) SnapshotCells(paneID string, dst []vt.Cell) (vt.Snapshot, error)` — SnapshotCells captures the visible VT100 cells for zero-lag blitting into the framebuffer.
+- `func (m *Multiplexer) SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell) (vt.Snapshot, error)` — SnapshotCellsAt captures VT100 cells scrolled back by scrollOffset lines into scrollback history.
+- `func (m *Multiplexer) SnapshotHistory(paneID string) (PaneHistory, error)` — SnapshotHistory returns the full scrollback + visible screen lines for copy mode.
+- `func (m *Multiplexer) SnapshotStyledHistory(paneID string) (StyledPaneHistory, error)` — SnapshotStyledHistory returns an atomic styled + plain-text history snapshot including cursor coordinates and scrollback count.
+- `func (m *Multiplexer) SnapshotStyledLines(paneID string) ([][]vt.Cell, error)` — SnapshotStyledLines returns a deep copy of all scrollback rows followed by the pane's active screen rows with full VT cell styling preserved.
+- `func (m *Multiplexer) SnapshotText(paneID string) (string, error)` — SnapshotText captures trimmed plain text from a live pane.
+- `func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error)` — Spawn launches a new live PTY process managed by the multiplexer.
+- `func (m *Multiplexer) StillRun(some []Program) []Program` — StillRun are those of some programs that have not ended.
+- `func (m *Multiplexer) Stop(paneID string) error` — Stop terminates a running pane cleanly (SIGTERM -> SIGKILL fallback) and closes its PTY.
+- `func (m *Multiplexer) StopAll()` — StopAll cleanly shuts down every active PTY pane and the background state monitor.
+- `func (m *Multiplexer) StopMonitorOnly()` — StopMonitorOnly halts the background state monitor and clears callbacks without terminating any live PTY sessions (used right before in-place daemon exec).
+- `func (m *Multiplexer) TurnEnded(paneID string)` — TurnEnded notes that the pane's tool said its turn is over.
+- `func (m *Multiplexer) Write(paneID string, data []byte) error` — Write forwards raw keystrokes directly into the pane's PTY with zero buffering delay.
+- `func (m *Multiplexer) WriteKeys(paneID string, raw []byte) error` — WriteKeys sends the user's keys as a terminal would: in the form the program asked for.
+
+#### `type PaneHistory`
+PaneHistory holds a frozen copy-mode snapshot of a pane's full scrollback buffer followed by its visible screen grid.
+```go
+type PaneHistory struct {
+	Lines		[]string	`json:"lines"`
+	Cols		int		`json:"cols"`
+	Rows		int		`json:"rows"`
+	CurX		int		`json:"curX"`
+	CurY		int		`json:"curY"`
+	Scrollback	int		`json:"scrollback"`
+}
+```
+
+#### `type PaneIDSource`
+PaneIDSource makes IDs for new panes, such as a store's pane ID generator.
+```go
+type PaneIDSource func(ctx context.Context) (string, error)
+```
+
+#### `type PaneInfo`
+PaneInfo is an immutable snapshot of a live multiplexed pane's metadata.
+```go
+type PaneInfo struct {
+	ID		string		`json:"id"`
+	Title		string		`json:"title"`
+	Harness		string		`json:"harness"`
+	Model		string		`json:"model"`
+	Command		string		`json:"command"`
+	Cwd		string		`json:"cwd"`
+	TaskID		string		`json:"taskId"`
+	LaneID		string		`json:"laneId,omitempty"`
+	ProjectID	string		`json:"projectId,omitempty"`
+	Status		string		`json:"runStatus"`
+	TermStatus	string		`json:"termStatus"`
+	Alive		bool		`json:"alive"`
+	ExitCode	int		`json:"exitCode"`
+	PID		int		`json:"pid,omitempty"`
+	Cols		int		`json:"cols"`
+	Rows		int		`json:"rows"`
+	StartedAt	time.Time	`json:"startedAt"`
+	LastOutput	time.Time	`json:"lastOutput"`
+	Epoch		uint64		`json:"epoch"`
+	Box		BoxState	`json:"box,omitempty"`
+	Unsent		string		`json:"unsent,omitempty"`
+	Shell		ShellState	`json:"shell,omitempty"`
+	Typed		bool		`json:"typed,omitempty"`
+	ChildFront	bool		`json:"childFront,omitempty"`
+	AltEpoch	uint64		`json:"altEpoch,omitempty"`
+	Prompt		string		`json:"prompt,omitempty"`
+}
+```
+
+#### `type Program`
+Program is one that runs on this Mac.
+```go
+type Program struct {
+	// contains filtered or unexported fields
+}
+```
+- `func (p Program) String() string` — String is what a person or an agent needs to find it.
+
+#### `type ProgramStart`
+ProgramStart describes a program that is about to be started: which agent harness was requested, the resolved binary and arguments, the model, and any shell command text that wi...
+```go
+type ProgramStart struct {
+	Harness	string
+	Binary	string
+	Args	[]string
+	Model	string
+	Text	string
+}
+```
+
+#### `type ShellState`
+ShellState says what a pane that was started as a shell runs now. It is empty for agents.
+```go
+type ShellState string
+```
+
+#### `type SpawnOptions`
+SpawnOptions configures a new multiplexed PTY session.
+```go
+type SpawnOptions struct {
+	ID		string
+	Title		string
+	Harness		string
+	HarnessSpec	*HarnessSpec
+	Model		string
+	Command		string
+	Cwd		string
+	TaskID		string
+	LaneID		string
+	ProjectID	string
+	InitialPrompt	string
+	Cols		int
+	Rows		int
+	Env		[]string
+}
+```
+
+#### `type StartRules`
+StartRules decide whether a program may be started, and what its agent is told about that.
+```go
+type StartRules interface {
+	MayStart(start ProgramStart) error
+	// NoteFor is the news for an agent that knows the list told, and the list as it is now.
+	NoteFor(told string) (note, now string)
+}
+```
+
+#### `type StateChangeFunc`
+StateChangeFunc is notified off-thread whenever a live pane changes lifecycle state (running -> idle / needs_input / exited) or produces new screen text to scan.
+```go
+type StateChangeFunc func(info PaneInfo, plainText string)
+```
+
+#### `type StyledPaneHistory`
+StyledPaneHistory holds an atomic copy-mode snapshot of a pane's full scrollback and active screen with both styled VT cells and matching plain-text lines.
+```go
+type StyledPaneHistory struct {
+	Styled		[][]vt.Cell
+	Lines		[]string
+	Links		[]vt.Link
+	Cols		int
+	Rows		int
+	CurX		int
+	CurY		int
+	Scrollback	int
+}
+```
+- `func SnapshotCopyHistory(b Backend, paneID string) (StyledPaneHistory, bool)` — SnapshotCopyHistory captures the richest available copy-mode history for paneID from any Backend via optional capability interfaces, preserving full VT cell styling whenever sup...
+
+
 ## `ofam.dev/o-term/vt` (`package vt`)
 
 ### Functions
