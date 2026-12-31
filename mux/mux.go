@@ -9,7 +9,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"ofam.dev/o-term/vt"
@@ -491,7 +490,8 @@ func (s *paneSession) resize(cols, rows int) {
 	}
 }
 
-// Stop terminates a running pane cleanly (SIGTERM -> SIGKILL fallback) and closes its PTY.
+// Stop terminates a running pane cleanly (SIGHUP/SIGTERM -> SIGKILL fallback across the pane's
+// process group and all descendant processes/groups) and closes its PTY.
 func (m *Multiplexer) Stop(paneID string) error {
 	sess, err := m.session(paneID)
 	if err != nil {
@@ -502,8 +502,8 @@ func (m *Multiplexer) Stop(paneID string) error {
 	return nil
 }
 
-// Close kills the pane's process group, closes its PTY, and removes it from the multiplexer
-// so it disappears immediately from all live views.
+// Close kills the pane's process tree (process group and all descendant processes/groups), closes
+// its PTY, and removes it from the multiplexer so it disappears immediately from all live views.
 func (m *Multiplexer) Close(paneID string) error {
 	m.mu.Lock()
 	sess, ok := m.panes[paneID]
@@ -527,37 +527,40 @@ func (m *Multiplexer) Close(paneID string) error {
 }
 
 func (s *paneSession) terminate() {
-	s.mu.Lock()
-	cmd := s.cmd
+	s.mu.RLock()
+	alive := s.alive
 	pid := s.pid
-	ptmx := s.detachLocked()
+	if pid <= 0 && s.cmd != nil && s.cmd.Process != nil {
+		pid = s.cmd.Process.Pid
+	}
+	s.mu.RUnlock()
+
+	// If the pane already exited and every tracked process was observed gone, do not signal
+	// a potentially recycled PID.
+	if !alive && s.leaving.done() {
+		return
+	}
+
+	// Snapshot the full descendant tree (including detached setsid/setpgid children) BEFORE
+	// closing the PTY or signaling rootPID, because once rootPID dies grandchildren are
+	// reparented to PID 1 and ppid links disappear.
+	tree := snapshotProcessTree(pid)
+
+	s.mu.Lock()
+	ptmx := s.ptmx
+	s.alive = false
+	s.ptmx = nil
+	targets := s.leaving.followTree(tree)
 	s.mu.Unlock()
+
 	if ptmx != nil {
 		_ = ptmx.Close()
 	}
-	if cmd != nil && cmd.Process != nil {
-		p := cmd.Process
-		pgid := p.Pid
-		_ = syscall.Kill(-pgid, syscall.SIGHUP)
-		_ = syscall.Kill(-pgid, syscall.SIGTERM)
-		_ = p.Signal(syscall.SIGTERM)
-		go func(proc *os.Process, g int) {
-			time.Sleep(150 * time.Millisecond)
-			_ = syscall.Kill(-g, syscall.SIGKILL)
-			_ = proc.Kill()
-		}(p, pgid)
+	if targets.empty() {
 		return
 	}
-	if pid > 0 {
-		_ = syscall.Kill(-pid, syscall.SIGHUP)
-		_ = syscall.Kill(-pid, syscall.SIGTERM)
-		_ = syscall.Kill(pid, syscall.SIGTERM)
-		go func(target int) {
-			time.Sleep(150 * time.Millisecond)
-			_ = syscall.Kill(-target, syscall.SIGKILL)
-			_ = syscall.Kill(target, syscall.SIGKILL)
-		}(pid)
-	}
+	targets.signalGraceful()
+	targets.escalateAfterGrace(terminateGrace, terminatePoll)
 }
 
 // StopMonitorOnly halts the background state monitor and clears callbacks without

@@ -231,14 +231,14 @@ type Multiplexer struct {
 - `func (m *Multiplexer) BoxEmpty(paneID string) bool` — BoxEmpty reports whether a pane's input box has no unsent text for sure.
 - `func (m *Multiplexer) ClearAndDeliver(paneID, text string, submit bool) (bool, error)` — ClearAndDeliver atomically clears any unsent text currently in paneID's input box and optionally types and submits text.
 - `func (m *Multiplexer) ClearDraft(paneID, want string) bool` — ClearDraft erases a draft and reports whether the screen shows an empty box then. Whoever calls it has saved the draft before.
-- `func (m *Multiplexer) Close(paneID string) error` — Close kills the pane's process group, closes its PTY, and removes it from the multiplexer so it disappears immediately from all live views.
+- `func (m *Multiplexer) Close(paneID string) error` — Close kills the pane's process tree (process group and all descendant processes/groups), closes its PTY, and removes it from the multiplexer so it disappears immediately from all live views.
 - `func (m *Multiplexer) Deliver(paneID, text string, submit, force bool) (bool, error)` — Deliver types a whole message into a pane, unless its input box may hold unsent text: then it returns false.
 - `func (m *Multiplexer) DeliverAtWork(paneID, text string) (bool, error)` — DeliverAtWork types a whole message into the box of an agent that works, and sends it.
 - `func (m *Multiplexer) Detach() error` — Detach is a no-op for an in-process Multiplexer (used by remote daemon clients).
 - `func (m *Multiplexer) Draft(paneID string) (string, bool)` — Draft returns the unsent text of an agent's input box, if it is known exactly: the keys and the screen must tell the same.
 - `func (m *Multiplexer) ExportForUpgrade() ([]HandoffPane, []*os.File, error)` — ExportForUpgrade snapshots all panes in creation order and duplicates every live PTY master FD so the replacement daemon binary launched via syscall.Exec can adopt them without ...
 - `func (m *Multiplexer) Get(paneID string) (PaneInfo, bool)` — Get returns immutable PaneInfo for one pane.
-- `func (m *Multiplexer) Gone(paneID string) bool` — Gone reports whether no program of a pane is left. What one of them started in a process group of its own is not looked at: Offspring has that.
+- `func (m *Multiplexer) Gone(paneID string) bool` — Gone reports whether no program of a pane is left, including detached descendants tracked when the pane was stopped or closed.
 - `func (m *Multiplexer) HoldOutput(limit time.Duration) (late int)` — HoldOutput stops the reading of all panes until Resume.
 - `func (m *Multiplexer) IsRemote() bool` — IsRemote reports false for an in-process Multiplexer.
 - `func (m *Multiplexer) List() []PaneInfo` — List returns immutable PaneInfo snapshots for all managed panes in creation order.
@@ -268,7 +268,7 @@ type Multiplexer struct {
 - `func (m *Multiplexer) SnapshotText(paneID string) (string, error)` — SnapshotText captures trimmed plain text from a live pane.
 - `func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error)` — Spawn launches a new live PTY process managed by the multiplexer.
 - `func (m *Multiplexer) StillRun(some []Program) []Program` — StillRun are those of some programs that have not ended.
-- `func (m *Multiplexer) Stop(paneID string) error` — Stop terminates a running pane cleanly (SIGTERM -> SIGKILL fallback) and closes its PTY.
+- `func (m *Multiplexer) Stop(paneID string) error` — Stop terminates a running pane cleanly (SIGHUP/SIGTERM -> SIGKILL fallback across the pane's process group and all descendant processes/groups) and closes its PTY.
 - `func (m *Multiplexer) StopAll()` — StopAll cleanly shuts down every active PTY pane and the background state monitor.
 - `func (m *Multiplexer) StopMonitorOnly()` — StopMonitorOnly halts the background state monitor and clears callbacks without terminating any live PTY sessions (used right before in-place daemon exec).
 - `func (m *Multiplexer) TurnEnded(paneID string)` — TurnEnded notes that the pane's tool said its turn is over.

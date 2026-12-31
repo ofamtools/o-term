@@ -42,6 +42,9 @@ time.sleep(60)
 		t.Fatalf("what it started: %v", kids)
 	}
 	defer func() { _ = syscall.Kill(kids[i].pid, syscall.SIGKILL) }()
+	if left := m.StillRun(kids); len(left) != 1 || left[0] != kids[i] {
+		t.Fatalf("before stop, detached child must be running: %v", left)
+	}
 	if err := m.Stop("a"); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +59,7 @@ time.sleep(60)
 	if err := syscall.Kill(-info.PID, 0); err != syscall.ESRCH {
 		t.Errorf("gone, and there: %v", err)
 	}
-	if left := m.StillRun(kids); len(left) != 1 || left[0] != kids[i] {
-		t.Errorf("still at work: %v", left)
+	if left := m.StillRun(kids); len(left) != 0 {
+		t.Errorf("detached offspring leaked after Stop: %v", left)
 	}
 }

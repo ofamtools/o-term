@@ -1,40 +1,75 @@
 package mux
 
 import (
-	"errors"
 	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 )
 
 // leaving follows the programs of a pane that has ended or was stopped, until the last one is gone. A
 // pane counts as not alive before that: its program can still be saving something.
 type leaving struct {
-	once sync.Once
-	over atomic.Bool
+	mu      sync.Mutex
+	started bool
+	pgids   []int
+	pids    []int
+	over    atomic.Bool
 }
 
 // follow looks until nobody is left in the process group. It notes that at once, because the number of
 // a group is given to others later.
 func (l *leaving) follow(group int) {
-	l.once.Do(func() {
-		go func() {
-			const often, seldom, soon = 20 * time.Millisecond, time.Second, 10 * time.Second
-			for began := time.Now(); group > 0 && !errors.Is(syscall.Kill(-group, 0), syscall.ESRCH); {
-				if time.Since(began) < soon {
-					time.Sleep(often)
-				} else {
-					time.Sleep(seldom)
-				}
+	l.followTree(groupProcessTree(group))
+}
+
+// followTree merges tree into the tracked targets and watches until every tracked process group
+// and process has exited. Returns the merged target set (empty if already done).
+func (l *leaving) followTree(tree processTree) processTree {
+	l.mu.Lock()
+	if l.over.Load() {
+		l.mu.Unlock()
+		return processTree{}
+	}
+	l.pgids = unionInts(l.pgids, tree.targetPGIDs())
+	l.pids = unionInts(l.pids, tree.targetPIDs())
+	merged := newProcessTree(l.pgids, l.pids)
+	if l.started {
+		l.mu.Unlock()
+		return merged
+	}
+	l.started = true
+	if len(l.pgids) == 0 && len(l.pids) == 0 {
+		l.over.Store(true)
+		l.mu.Unlock()
+		return merged
+	}
+	l.mu.Unlock()
+
+	go func() {
+		const often, seldom, soon = 20 * time.Millisecond, time.Second, 10 * time.Second
+		began := time.Now()
+		for {
+			l.mu.Lock()
+			l.pgids = filterAlivePGIDs(l.pgids)
+			l.pids = filterAlivePIDs(l.pids)
+			if len(l.pgids) == 0 && len(l.pids) == 0 {
+				l.over.Store(true)
+				l.mu.Unlock()
+				return
 			}
-			l.over.Store(true)
-		}()
-	})
+			l.mu.Unlock()
+			if time.Since(began) < soon {
+				time.Sleep(often)
+			} else {
+				time.Sleep(seldom)
+			}
+		}
+	}()
+	return merged
 }
 
 func (l *leaving) done() bool { return l.over.Load() }
@@ -53,8 +88,8 @@ func (s *paneSession) leftBefore(stillLeaves bool) {
 	s.leaving.follow(group)
 }
 
-// Gone reports whether no program of a pane is left. What one of them started in a process group of its
-// own is not looked at: Offspring has that.
+// Gone reports whether no program of a pane is left, including detached descendants tracked when
+// the pane was stopped or closed.
 func (m *Multiplexer) Gone(paneID string) bool {
 	sess, err := m.session(paneID)
 	return err != nil || sess.gone()
