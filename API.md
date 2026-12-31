@@ -2,6 +2,59 @@
 
 Generated stripped-down Go API summary for agents (`apidoc`).
 
+## `ofam.dev/o-term/kittyimage` (`package kittyimage`)
+
+Package kittyimage encodes and tracks terminal images using the Kitty Graphics Protocol.
+
+### Constants
+```go
+const ChunkLimit = 4096
+```
+
+### Functions
+- `func EncodeDeleteImage(id uint32) string` — EncodeDeleteImage deletes all placements for id and frees the image data in the terminal.
+- `func EncodeDeletePlacement(id, placement uint32) string` — EncodeDeletePlacement deletes one placement while keeping the transmitted image data cached.
+- `func EncodePlace(id, placement uint32, r Rect) string` — EncodePlace encodes a cursor move and Kitty graphics placement sequence for image id in r.
+- `func EncodeTransmit(id uint32, png []byte) string` — EncodeTransmit encodes PNG image bytes as chunked Kitty graphics transmit sequences for id.
+- `func Supported(getenv func(string) string, extraBlockers ...string) bool` — Supported reports whether the terminal displays Kitty graphics without an intervening multiplexer swallowing them.
+- `func Wanted(setting string, getenv func(string) string, extraBlockers ...string) bool` — Wanted reports whether a user image-mode setting asks for Kitty graphics in this terminal.
+
+### Types
+#### `type Rect`
+Rect is a 0-based terminal cell rectangle where an image placement lives.
+```go
+type Rect struct {
+	X, Y, W, H int
+}
+```
+
+#### `type Slot`
+Slot tracks the upload and placement lifecycle of one Kitty graphics image across frames.
+```go
+type Slot struct {
+	// contains filtered or unexported fields
+}
+```
+- `func NewSlot(imageID, placementID uint32, png []byte) Slot` — NewSlot returns a Slot configured for the given Kitty image ID, placement ID, and PNG bytes.
+- `func (s *Slot) Active() bool` — Active reports whether the current frame enabled this slot via Begin(true).
+- `func (s *Slot) Begin(active bool)` — Begin starts a frame, resetting any previously marked placement rectangle.
+- `func (s *Slot) Clear(w io.Writer)` — Clear deletes the image and its placement from the terminal, freeing terminal memory.
+- `func (s *Slot) Configure(imageID, placementID uint32, png []byte)` — Configure sets or updates the image identity and PNG payload on a Slot. It is a no-op when imageID, placementID, and png are unchanged.
+- `func (s *Slot) Invalidate()` — Invalidate forces the next Sync to re-place the image even if its rect and cells are unchanged.
+- `func (s *Slot) Mark(r Rect)` — Mark records the blank screen rectangle reserved for the image in this frame.
+- `func (s *Slot) Sync(w io.Writer, surface Surface, flushed int)` — Sync brings the terminal in line with the current frame.
+
+#### `type Surface`
+Surface is the read-only screen buffer queried when syncing an image placement. Any screen exposing grid dimensions, hardware cursor state, and cells satisfies Surface.
+```go
+type Surface interface {
+	Size() (int, int)
+	Cursor() (int, int, bool)
+	CellAt(x, y int) vt.Cell
+}
+```
+
+
 ## `ofam.dev/o-term/vt` (`package vt`)
 
 ### Functions

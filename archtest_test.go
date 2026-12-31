@@ -7,7 +7,10 @@ import (
 )
 
 func TestEncapsulation(t *testing.T) {
-	registry := map[string][]string{"vt/terminal.go": {"Terminal"}}
+	registry := map[string][]string{
+		"vt/terminal.go":     {"Terminal"},
+		"kittyimage/slot.go": {"Slot"},
+	}
 	v1, err := archtest.CheckStatefulStructs(".", registry)
 	if err != nil {
 		t.Fatal(err)
